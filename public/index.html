@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>Open Chat — a little room for everyone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>open<span class="brand-light">chat</span></span></a>
+      <div class="top-meta"><span class="live-dot"></span><span id="top-status">A little room for everyone</span></div>
+    </header>
+
+    <section class="welcome" id="welcome">
+      <div class="welcome-copy">
+        <div class="eyebrow"><span class="sparkle">✳</span> NO ACCOUNTS. JUST CONVERSATION.</div>
+        <h1>Good chats<br>start <span>here.</span></h1>
+        <p>Drop in, say hello, and see where the conversation goes. Everyone's welcome.</p>
+        <form id="join-form" class="join-form">
+          <label for="username">What should we call you?</label>
+          <div class="join-field"><span class="at">@</span><input id="username" name="username" maxlength="24" placeholder="Your name" autocomplete="nickname" required><button type="submit">Join the chat <span>→</span></button></div>
+          <div class="form-hint"><span class="lock-icon">◈</span> No sign-up needed · Pick a name and you're in</div>
+          <div class="error" id="join-error" role="alert"></div>
+        </form>
+      </div>
+      <div class="welcome-art" aria-hidden="true">
+        <div class="art-glow"></div><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+        <div class="chat-card card-main"><div class="card-head"><div class="avatar avatar-peach">J</div><div><b>Jamie</b><small>just now</small></div><span class="dots">···</span></div><p>Anyone have a good song recommendation for a rainy day? ☔</p><div class="reactions"><span>🎧 3</span><span>☔ 2</span></div></div>
+        <div class="chat-card card-reply"><div class="mini-avatar">M</div><span>Definitely something cozy ✨</span></div>
+        <div class="art-sticker sticker-sun">☀</div><div class="art-sticker sticker-heart">♥</div>
+        <div class="art-note">little messages,<br>big connections <span>↗</span></div>
+      </div>
+    </section>
+
+    <section class="chat-layout hidden" id="chat">
+      <aside class="sidebar"><div class="room-label">YOUR SPACE</div><div class="room-card"><div class="room-icon">✳</div><div><b>The Lounge</b><small>Everyone is here</small></div><span class="room-active"></span></div><div class="people-heading"><span>AROUND RIGHT NOW</span><span id="people-count">0</span></div><div id="user-list" class="user-list"></div><div class="sidebar-foot"><div class="privacy-icon">◈</div><span>Just a name, no account.<br>You're free to come and go.</span></div></aside>
+      <section class="conversation"><div class="conversation-head"><div class="room-icon large">✳</div><div><h2>The Lounge</h2><p><span class="live-dot"></span><span id="room-count">0 people hanging out</span></p></div><button id="leave-button" class="leave-button">Leave chat <span>↗</span></button></div>
+        <div class="messages" id="messages" aria-live="polite"><div class="day-divider"><span>THE LOUNGE</span></div><div class="empty-state" id="empty-state"><div class="empty-bubble">✳</div><b>It's nice and quiet in here.</b><span>Break the ice and say hello 👋</span></div></div>
+        <form class="composer" id="message-form"><div class="composer-box"><textarea id="message-input" rows="1" maxlength="1000" placeholder="Write a message…" aria-label="Write a message"></textarea><div class="composer-bottom"><span class="composer-hint">Be kind. Make someone's day.</span><button class="send-button" type="submit" aria-label="Send message">↑</button></div></div><div class="composer-note">Press <kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for a new line</div></form>
+      </section>
+    </section>
+    <footer class="footer"><span>Made for the joy of just talking.</span><span>OPEN CHAT <i>✳</i></span></footer>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
