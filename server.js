@@ -23,13 +23,20 @@ async function initializeStorage() {
     user_id TEXT,
     name TEXT,
     text TEXT NOT NULL,
-    time INTEGER NOT NULL
+    time INTEGER NOT NULL,
+    recipient_id TEXT,
+    image TEXT
   )`);
+  for (const column of ['recipient_id TEXT', 'image TEXT']) {
+    try { await db.execute(`ALTER TABLE messages ADD COLUMN ${column}`); }
+    catch (error) { if (!String(error.message).includes('duplicate column')) throw error; }
+  }
+  await db.execute('CREATE INDEX IF NOT EXISTS messages_direct_idx ON messages(user_id, recipient_id, time)');
 
   const count = await db.execute('SELECT COUNT(*) AS count FROM messages');
   if (Number(count.rows[0].count) === 0) await importLegacyMessages();
   const result = await db.execute({
-    sql: 'SELECT id, kind, user_id, name, text, time FROM messages ORDER BY rowid DESC LIMIT ?',
+    sql: 'SELECT id, kind, user_id, name, text, time, recipient_id, image FROM messages WHERE recipient_id IS NULL ORDER BY rowid DESC LIMIT ?',
     args: [HISTORY_LIMIT],
   });
   history.push(...result.rows.reverse().map(row => ({
@@ -82,7 +89,7 @@ function broadcast(event, data) {
   const packet = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const client of clients) client.write(packet);
 }
-function listUsers() { return [...users.values()].map(({ name }) => name).sort((a, b) => a.localeCompare(b)); }
+function listUsers() { return [...users.entries()].map(([id, {name}]) => ({id,name})).sort((a, b) => a.name.localeCompare(b.name)); }
 async function notice(text) {
   const item = { id: crypto.randomUUID(), kind: 'notice', text, time: Date.now() };
   await storeMessage(item);
@@ -93,9 +100,16 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (req.method === 'GET' && url.pathname === '/healthz') return send(res, 200, { ok: true });
   if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { messages: history, users: listUsers() });
+  if (req.method === 'GET' && url.pathname === '/api/direct') {
+    const id = url.searchParams.get('id') || '', peer = url.searchParams.get('peer') || '';
+    if (!users.has(id) || !users.has(peer)) return send(res, 400, {error:'Both people must be online.'});
+    db.execute({sql:'SELECT id, user_id, name, text, time, image FROM messages WHERE (user_id=? AND recipient_id=?) OR (user_id=? AND recipient_id=?) ORDER BY time DESC LIMIT 100',args:[id,peer,peer,id]}).then(r=>send(res,200,{messages:r.rows.reverse().map(x=>({id:x.id,kind:'chat',userId:x.user_id,name:x.name,text:x.text,time:Number(x.time),image:x.image||null}))})).catch(()=>send(res,500,{error:'Could not load conversation.'}));
+    return;
+  }
   if (req.method === 'GET' && url.pathname === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write(': connected\n\n');
+    res.chatUserId = url.searchParams.get('id') || '';
     clients.add(res);
     const heartbeat = setInterval(() => res.write(': ping\n\n'), 20000);
     req.on('close', () => { clearInterval(heartbeat); clients.delete(res); });
@@ -103,7 +117,7 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === 'POST' && ['/api/join', '/api/leave', '/api/messages', '/api/ping'].includes(url.pathname)) {
     let body = '';
-    req.on('data', chunk => { body += chunk; if (body.length > 4096) req.destroy(); });
+    req.on('data', chunk => { body += chunk; if (body.length > 3_000_000) { send(res,413,{error:'Request is too large.'}); req.destroy(); } });
     req.on('end', async () => {
       let data;
       try { data = JSON.parse(body || '{}'); } catch { return send(res, 400, { error: 'Invalid request.' }); }
@@ -128,10 +142,16 @@ const server = http.createServer((req, res) => {
           return send(res, 200, { ok: true });
         }
         const text = String(data.text || '').trim().slice(0, 1000);
-        if (!text) return send(res, 400, { error: 'Write a message first.' });
-        const item = { id: crypto.randomUUID(), kind: 'chat', userId: id, name: users.get(id).name, text, time: Date.now() };
-        await storeMessage(item);
-        broadcast('message', item);
+        const image = typeof data.image === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,/.test(data.image) ? data.image : null;
+        if (!text && !image) return send(res, 400, { error: 'Write a message or choose a picture.' });
+        if (data.image && (!image || image.length > 2_800_000)) return send(res, 413, {error:'Pictures must be PNG, JPG, GIF or WebP under 2 MB.'});
+        const recipientId = data.recipientId ? String(data.recipientId) : null;
+        if (recipientId && (!users.has(recipientId) || recipientId === id)) return send(res, 400, {error:'Choose someone who is online.'});
+        const item = { id: crypto.randomUUID(), kind: 'chat', userId: id, name: users.get(id).name, text, time: Date.now(), ...(recipientId?{recipientId}:{}), ...(image?{image}: {}) };
+        await db.execute({sql:'INSERT INTO messages (id,kind,user_id,name,text,time,recipient_id,image) VALUES (?,?,?,?,?,?,?,?)',args:[item.id,item.kind,id,item.name,text,item.time,recipientId,image]});
+        if(!recipientId){ history.push(item); if(history.length>HISTORY_LIMIT)history.shift(); }
+        const packet=`event: message\ndata: ${JSON.stringify(item)}\n\n`;
+        for(const client of clients) if(!recipientId || client.chatUserId===id || client.chatUserId===recipientId) client.write(packet);
         return send(res, 201, { ok: true });
       } catch (error) {
         console.error('Could not save chat data:', error);
